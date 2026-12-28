@@ -133,17 +133,44 @@ CSS_NOTE = """
 """
 
 
+def table_rows(body):
+    """取 Release 正文里的产物说明表格行：`文件名 | 大小 | 用途` → 一行一条（去掉表头与校验清单）。"""
+    def clean(x):
+        return re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', x).replace('**', '').replace('`', '').strip()
+
+    out, lines, i = [], body.splitlines(), 0
+    while i < len(lines):
+        if lines[i].strip().startswith('|'):
+            block = []
+            while i < len(lines) and lines[i].strip().startswith('|'):
+                block.append(lines[i].strip())
+                i += 1
+            rows = [[c.strip() for c in b.strip('|').split('|')] for b in block]
+            rows = [r for r in rows if not all(set(c) <= set('-: ') for c in r)]
+            for r in rows[1:]:
+                if len(r) < 3 or not r[0]:
+                    continue
+                name = clean(r[0])
+                if name.lower().endswith(('.txt', '.md')):
+                    continue
+                out.append('%s · %s · %s' % (name, clean(r[1]), clean(r[2])))
+            continue
+        i += 1
+    return out
+
+
 def notes_html(body, repo, tag):
     if not body:
         return ''
-    lines = []
+    # 产物说明表格 → 每个产物一行；正文里的项目符号（如签名方式）附在后面
+    lines = table_rows(body)[:3]
     for raw in body.splitlines():
         t = raw.strip()
-        if not t or t.startswith('![') or t.startswith('|') or t.startswith('---'):
+        if not t or t.startswith('![') or t.startswith('|') or t.startswith('---') \
+                or t.startswith('>') or t.startswith('#') or not re.match(r'^[*+-]\s+', t):
             continue
         t = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', t)
         t = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', t)
-        t = re.sub(r'^#+\s*', '', t)
         t = re.sub(r'^[*+-]\s*', '· ', t)
         t = t.replace('**', '').replace('`', '')
         if t.strip():
